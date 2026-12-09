@@ -8,7 +8,7 @@
 <body <?php body_class(); ?>>
 <header>
     <h1><a href="<?php echo esc_url(home_url('/')); ?>"><?php bloginfo('name'); ?></a></h1>
-    <p class="bandeau">Version 1 du thème, déployée par la pipeline</p>
+    <p class="bandeau">Version 2 du thème, déployée par la pipeline</p>
 </header>
 <main>
 <?php if (have_posts()) : while (have_posts()) : the_post(); ?>
