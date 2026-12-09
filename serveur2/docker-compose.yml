@@ -1,0 +1,57 @@
+# Serveur 2 (outils) : Matomo + MariaDB, derrière Caddy (HTTPS).
+# Déployé à la main sur srv2 (pas de pipeline pour ce serveur, énoncé).
+# Les valeurs ${...} viennent du fichier .env, créé sur le serveur et jamais versionné.
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAINE_MATOMO: ${DOMAINE_MATOMO}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data          # certificats
+      - caddy_config:/config
+    networks: [web]
+    depends_on: [matomo]
+
+  matomo:
+    image: matomo:5-apache
+    restart: unless-stopped
+    environment:
+      # Pré-remplit l'assistant d'installation de Matomo.
+      MATOMO_DATABASE_HOST: db
+      MATOMO_DATABASE_ADAPTER: mysql
+      MATOMO_DATABASE_TABLES_PREFIX: matomo_
+      MATOMO_DATABASE_DBNAME: ${DB_NAME}
+      MATOMO_DATABASE_USERNAME: ${DB_USER}
+      MATOMO_DATABASE_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - matomo:/var/www/html      # code, configuration et fichiers de Matomo
+    networks: [web, base]
+    depends_on: [db]
+
+  db:
+    image: mariadb:lts
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: ${DB_NAME}
+      MARIADB_USER: ${DB_USER}
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - db:/var/lib/mysql
+    networks: [base]              # jamais exposée : réseau interne seulement
+
+networks:
+  web: {}
+  base:
+    internal: true
+
+volumes:
+  db:
+  matomo:
+  caddy_data:
+  caddy_config:

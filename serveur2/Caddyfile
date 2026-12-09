@@ -1,0 +1,4 @@
+# Caddy obtient et renouvelle seul le certificat HTTPS de ce nom (Let's Encrypt).
+{$DOMAINE_MATOMO} {
+	reverse_proxy matomo:80
+}
