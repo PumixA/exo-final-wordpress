@@ -1,0 +1,11 @@
+/*
+Theme Name: Exo Final
+Author: Melvin Delorme
+Description: Thème minimal de l'exo final DevOps, déployé par pipeline.
+Version: 1.0.0
+Text Domain: exo-final
+*/
+
+body { font-family: system-ui, sans-serif; max-width: 48rem; margin: 2rem auto; padding: 0 1rem; color: #1d2327; }
+header { border-bottom: 3px solid #2271b1; margin-bottom: 2rem; }
+.bandeau { background: #2271b1; color: #fff; padding: .5rem 1rem; border-radius: 4px; }

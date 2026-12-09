@@ -1,0 +1,59 @@
+# WordPress (thème intégré à l'image) + MariaDB, derrière Caddy (HTTPS).
+# Les valeurs ${...} viennent du fichier .env, créé sur le serveur et jamais versionné.
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAINE_WP: ${DOMAINE_WP}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data          # certificats
+      - caddy_config:/config
+    networks: [web]
+    depends_on: [wordpress]
+
+  wordpress:
+    build: .
+    restart: unless-stopped
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_NAME: ${DB_NAME}
+      WORDPRESS_DB_USER: ${DB_USER}
+      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD}
+      # Derrière Caddy, WordPress reçoit du HTTP : on lui dit que le visiteur est en HTTPS,
+      # sinon il génère des liens en http:// (énoncé, dépannage).
+      WORDPRESS_CONFIG_EXTRA: |
+        if (($$_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') { $$_SERVER['HTTPS'] = 'on'; }
+        define('WP_HOME', 'https://${DOMAINE_WP}');
+        define('WP_SITEURL', 'https://${DOMAINE_WP}');
+    volumes:
+      - uploads:/var/www/html/wp-content/uploads
+    networks: [web, base]
+    depends_on: [db]
+
+  db:
+    image: mariadb:lts
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: ${DB_NAME}
+      MARIADB_USER: ${DB_USER}
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - db:/var/lib/mysql
+    networks: [base]              # jamais exposée : réseau interne seulement
+
+networks:
+  web: {}
+  base:
+    internal: true                # pas d'accès vers ni depuis l'extérieur
+
+volumes:
+  db:
+  uploads:
+  caddy_data:
+  caddy_config:
