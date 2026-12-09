@@ -1,0 +1,76 @@
+# Pipeline unique : à chaque push sur main, déploie le thème sur srv1.
+#   1. Envoi par SSH (clé dédiée) des fichiers du projet, jamais du .env
+#   2. Déploiement : docker compose up -d --build -V
+#   3. Vérification : le site répond, avec notre thème
+# srv1 n'a pas d'IP publique : le SSH passe par le tunnel Cloudflare, protégé par un jeton d'accès.
+name: Déploiement srv1
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency: deploiement-srv1      # jamais deux déploiements en même temps
+
+permissions:
+  contents: read
+
+env:
+  SITE: https://wp.melvin-delorme.fr
+  DOSSIER: exo-final-wordpress     # dossier du projet chez deploy, sur srv1
+
+jobs:
+  deployer:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer cloudflared (dépôt officiel Cloudflare)
+        run: |
+          sudo install -d -m 0755 /usr/share/keyrings
+          curl -fsSL https://pkg.cloudflare.com/cloudflare-public-v2.gpg | sudo tee /usr/share/keyrings/cloudflare-public-v2.gpg >/dev/null
+          echo "deb [signed-by=/usr/share/keyrings/cloudflare-public-v2.gpg] https://pkg.cloudflare.com/cloudflared any main" | sudo tee /etc/apt/sources.list.d/cloudflared.list
+          sudo apt-get update -q && sudo apt-get install -y -q cloudflared
+
+      - name: Préparer la connexion SSH (clé deploy, hôte connu, jeton d'accès)
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          SRV1_KNOWN_HOSTS: ${{ secrets.SRV1_KNOWN_HOSTS }}
+          CF_ACCESS_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          install -d -m 700 ~/.ssh
+          (umask 077
+           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy
+           printf '%s\n' "$SRV1_KNOWN_HOSTS" > ~/.ssh/known_hosts
+           cat > ~/.ssh/config <<CONF
+          Host srv1
+            HostName ssh-srv1.melvin-delorme.fr
+            User deploy
+            IdentityFile ~/.ssh/deploy
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            ProxyCommand cloudflared access ssh --hostname %h --service-token-id $CF_ACCESS_ID --service-token-secret $CF_ACCESS_SECRET
+          CONF
+          )
+
+      - name: 1. Envoi des fichiers (sans le .env)
+        run: |
+          ssh srv1 "mkdir -p ~/$DOSSIER && rm -rf ~/$DOSSIER/theme"
+          scp -r docker-compose.yml Caddyfile Dockerfile theme srv1:$DOSSIER/
+
+      - name: 2. Déploiement
+        run: ssh srv1 "cd ~/$DOSSIER && docker compose up -d --build -V"
+
+      - name: 3. Vérification du site
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsS "$SITE/" -o page.html && grep -q "themes/exo-final/" page.html; then
+              echo "Le site répond avec le thème exo-final."
+              grep -o 'class="bandeau">[^<]*' page.html || true
+              exit 0
+            fi
+            echo "Pas encore prêt (essai $i/12)…"; sleep 5
+          done
+          echo "Le site ne répond pas correctement."; exit 1
