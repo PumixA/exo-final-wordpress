@@ -61,7 +61,10 @@ jobs:
           scp -r docker-compose.yml Caddyfile Dockerfile theme srv1:$DOSSIER/
 
       - name: 2. Déploiement
-        run: ssh srv1 "cd ~/$DOSSIER && docker compose up -d --build -V"
+        run: |
+          # Mises à jour : dernières images (Caddy, MariaDB) et dernière image WordPress 7 pour la construction.
+          ssh srv1 "cd ~/$DOSSIER && docker compose pull --ignore-buildable && docker compose build --pull"
+          ssh srv1 "cd ~/$DOSSIER && docker compose up -d --build -V"
 
       - name: 3. Vérification du site
         run: |

@@ -1,4 +1,17 @@
 # Caddy obtient et renouvelle seul le certificat HTTPS de ce nom (Let's Encrypt).
 {$DOMAINE_WP} {
+	# xmlrpc.php : ancienne API de WordPress, cible classique des attaques par force brute : fermée.
+	respond /xmlrpc.php 403
+
+	# Connexion et administration : un mot de passe HTTP avant même la page de connexion WordPress.
+	# admin-ajax.php reste ouvert : des pages publiques peuvent s'en servir.
+	@admin {
+		path /wp-login.php /wp-admin /wp-admin/*
+		not path /wp-admin/admin-ajax.php
+	}
+	basic_auth @admin {
+		{$WP_LOGIN_USER} {$WP_LOGIN_HASH}
+	}
+
 	reverse_proxy wordpress:80
 }

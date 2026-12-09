@@ -9,6 +9,8 @@ services:
       - "443:443"
     environment:
       DOMAINE_WP: ${DOMAINE_WP}
+      WP_LOGIN_USER: ${WP_LOGIN_USER}     # mot de passe HTTP devant /wp-admin (haché, dans .env)
+      WP_LOGIN_HASH: ${WP_LOGIN_HASH}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data          # certificats
@@ -30,6 +32,7 @@ services:
         if (($$_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') { $$_SERVER['HTTPS'] = 'on'; }
         define('WP_HOME', 'https://${DOMAINE_WP}');
         define('WP_SITEURL', 'https://${DOMAINE_WP}');
+        define('DISALLOW_FILE_MODS', true);   // pas d'installation ni de modification de code depuis l'administration
     volumes:
       - uploads:/var/www/html/wp-content/uploads
     networks: [web, base]
