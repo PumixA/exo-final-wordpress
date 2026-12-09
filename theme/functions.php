@@ -23,3 +23,9 @@ add_action('wp_footer', function () {
 <!-- End Matomo Code -->
     <?php
 });
+
+// DÉFAUT VOLONTAIRE (démonstration SonarQube) : mot de passe en dur et hachage MD5.
+$db_password = 'admin123';
+function exo_final_empreinte($texte) {
+    return md5($texte);
+}
