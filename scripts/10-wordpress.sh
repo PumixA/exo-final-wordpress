@@ -38,6 +38,11 @@ wp() {
     wordpress:cli-php8.4 wp "$@"
 }
 
+echo "==> Droits du volume des médias"
+# Docker crée le volume nommé « uploads » au nom de root : WordPress (www-data) ne pourrait pas y écrire.
+docker compose exec -T -u root wordpress chown www-data:www-data /var/www/html/wp-content/uploads
+echo "  ✔ wp-content/uploads appartient à www-data"
+
 echo "==> Installation de WordPress"
 if wp core is-installed 2>/dev/null; then
   echo "  ✔ Déjà installé"
