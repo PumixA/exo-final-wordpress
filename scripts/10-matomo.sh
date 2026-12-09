@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# 10-matomo.sh : démarre Matomo sur le serveur 2 et applique son réglage HTTPS
+# 10-matomo.sh : démarre le serveur 2 (Matomo, SonarQube) et applique le réglage HTTPS de Matomo
 # =============================================================================
 # À lancer en « deploy » sur le serveur 2, dans ~/matomo (docker-compose.yml,
 # Caddyfile et .env déjà présents).

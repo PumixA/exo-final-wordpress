@@ -1,9 +1,10 @@
-# Exo final : WordPress déployé par pipeline, suivi par Matomo
+# Exo final : WordPress déployé par pipeline, suivi par Matomo, analysé par SonarQube
 
-Un thème WordPress versionné ici, déployé automatiquement sur le serveur 1 à chaque `git push` ; les visites du site sont mesurées par Matomo sur le serveur 2.
+Un thème WordPress versionné ici, analysé par SonarQube puis déployé automatiquement sur le serveur 1 à chaque `git push` ; les visites du site sont mesurées par Matomo sur le serveur 2.
 
 - Site : https://wp.melvin-delorme.fr
 - Matomo : https://matomo.melvin-delorme.fr
+- SonarQube : https://sonar.melvin-delorme.fr
 
 ## Schéma
 
@@ -12,6 +13,8 @@ Un thème WordPress versionné ici, déployé automatiquement sur le serveur 1 �
         │ git push sur main
         ▼
   Pipeline GitHub Actions (runner hébergé par GitHub)
+        │   0. analyse du thème ──────────────► SonarQube (serveur 2)
+        │      quality gate en échec : la pipeline s'arrête, rien n'est déployé
         │ SSH en « deploy », à travers Cloudflare Tunnel (jeton d'accès Cloudflare + clé dédiée)
         │   1. envoi : docker-compose.yml, Caddyfile, Dockerfile, theme/
         │   2. déploiement : docker compose up -d --build -V
@@ -20,9 +23,10 @@ Un thème WordPress versionné ici, déployé automatiquement sur le serveur 1 �
   SERVEUR 1 (srv1)                            SERVEUR 2 (srv2)
   ┌────────────────────────────────┐          ┌──────────────────────────────┐
   │ Caddy (80/443, HTTPS)          │          │ Caddy (80/443, HTTPS)        │
-  │  └─ wp.melvin-delorme.fr       │          │  └─ matomo.melvin-delorme.fr │
-  │      WordPress + thème         │          │      Matomo                  │
-  │      MariaDB (réseau interne)  │          │      MariaDB (réseau interne)│
+  │  └─ wp.melvin-delorme.fr       │          │  ├─ matomo.melvin-delorme.fr │
+  │      WordPress + thème         │          │  │   Matomo + MariaDB        │
+  │      MariaDB (réseau interne)  │          │  └─ sonar.melvin-delorme.fr  │
+  │                                │          │      SonarQube + PostgreSQL  │
   └────────────────────────────────┘          └──────────────────────────────┘
         ▲                                             ▲
         └──────── Cloudflare (DNS, HTTPS, tunnels) ───┘
@@ -41,7 +45,8 @@ Les deux serveurs sont des VM Debian 13 auto-hébergées, sans IP publique : cha
 | `docker-compose.yml` | serveur 1 : Caddy, WordPress, MariaDB |
 | `Caddyfile` | serveur 1 : HTTPS, `xmlrpc.php` fermé, mot de passe HTTP devant `/wp-admin` et `/wp-login.php` |
 | `.github/workflows/deploy.yml` | la pipeline de déploiement (unique) |
-| `serveur2/` | serveur 2 : `docker-compose.yml` (Caddy, Matomo, MariaDB) et `Caddyfile` |
+| `sonar-project.properties` | analyse SonarQube : projet `exo-final-theme`, seul le dossier `theme/` est analysé |
+| `serveur2/` | serveur 2 : `docker-compose.yml` (Caddy, Matomo + MariaDB, SonarQube Community + PostgreSQL) et `Caddyfile` |
 | `.env.exemple`, `serveur2/.env.exemple` | modèles des fichiers `.env`, qui n'existent que sur les serveurs |
 
 ## Déploiement
@@ -50,6 +55,7 @@ Les deux serveurs sont des VM Debian 13 auto-hébergées, sans IP publique : cha
 
 Chaque `push` sur `main` lance `.github/workflows/deploy.yml` :
 
+0. analyse du thème par SonarQube (scanner officiel en conteneur) : si le quality gate « Exo final » échoue, la pipeline s'arrête là et rien n'est déployé ;
 1. installation de `cloudflared` (dépôt officiel Cloudflare) sur le runner ;
 2. connexion SSH à `deploy@ssh-srv1.melvin-delorme.fr` à travers le tunnel (empreinte du serveur vérifiée) ;
 3. envoi de `docker-compose.yml`, `Caddyfile`, `Dockerfile` et `theme/` dans `~/exo-final-wordpress` (jamais le `.env`) ;
@@ -82,6 +88,7 @@ Toute la configuration se rejoue depuis un serveur Debian vierge (seul `root` av
 | 2 | `02-admin.sh` | `admin` (sudo) et sa clé ; demande le mot de passe sudo |
 | 3 | `03-deploy.sh` | `deploy` (groupe docker, sans sudo) et sa propre clé |
 | 4 | `03a-reseau.sh` | coupe LLMNR et mDNS (port 5355) |
+| 4 bis | `03c-sonarqube-systeme.sh` | serveur 2 seulement : `vm.max_map_count` et `fs.file-max` pour SonarQube |
 | 5 | `03b-tunnel.sh < jeton` | connecteur Cloudflare Tunnel ; avant 04, car l'accès SSH passe ensuite par le tunnel |
 | 6 | `04-harden.sh` | UFW, Fail2ban, SSH sur 2847 (étape la plus risquée, en dernier) |
 | 7 | `05-verify.sh` | contrôles (en `admin`, avec sudo) |
@@ -89,7 +96,7 @@ Toute la configuration se rejoue depuis un serveur Debian vierge (seul `root` av
 Puis, selon le serveur :
 
 - **Serveur 1** : mettre à jour le secret `SRV1_KNOWN_HOSTS` (nouvelle empreinte), créer `~/exo-final-wordpress/.env`, lancer la pipeline, puis en `deploy` : `bash 10-wordpress.sh <e-mail> < mot-de-passe-admin` (installation de WordPress et activation du thème par WP-CLI). Le contenu (articles) est perdu, le thème revient.
-- **Serveur 2** : copier `serveur2/` et `.env` dans `~/matomo`, `bash 10-matomo.sh`, terminer l'installation de Matomo dans le navigateur, puis relancer `bash 10-matomo.sh` (réglages HTTPS).
+- **Serveur 2** : copier `serveur2/` et `.env` dans `~/matomo`, `bash 10-matomo.sh` (démarre Matomo et SonarQube), terminer l'installation de Matomo dans le navigateur, puis relancer `bash 10-matomo.sh` (réglages HTTPS). Ensuite, depuis une machine avec `curl` et `jq` : `SONAR_HOST_URL=… bash 11-sonarqube.sh < mot-de-passe-admin > jeton` (mot de passe admin par défaut changé, projet, quality gate, jeton), puis mettre le jeton dans le secret `SONAR_TOKEN`.
 
 ## Secrets
 
@@ -103,13 +110,15 @@ Aucun secret dans ce dépôt.
 | `SRV1_KNOWN_HOSTS` | empreinte SSH du serveur 1 (refuse un faux serveur) |
 | `CF_ACCESS_CLIENT_ID` | identifiant du jeton d'accès Cloudflare de la pipeline |
 | `CF_ACCESS_CLIENT_SECRET` | secret du jeton d'accès Cloudflare de la pipeline |
+| `SONAR_HOST_URL` | adresse de SonarQube |
+| `SONAR_TOKEN` | jeton d'analyse SonarQube, limité au projet du thème |
 
 **Fichiers `.env` sur les serveurs** (droits `600`, jamais versionnés) :
 
 | Serveur | Variables |
 |---|---|
 | 1 | `DOMAINE_WP`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_ROOT_PASSWORD`, `WP_LOGIN_USER`, `WP_LOGIN_HASH` |
-| 2 | `DOMAINE_MATOMO`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_ROOT_PASSWORD` |
+| 2 | `DOMAINE_MATOMO`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_ROOT_PASSWORD`, `DOMAINE_SONAR`, `SONAR_DB_NAME`, `SONAR_DB_USER`, `SONAR_DB_PASSWORD` |
 
 ## Sécurité
 
@@ -117,3 +126,4 @@ Aucun secret dans ce dépôt.
 - SSH : port 2847, clés uniquement, `root` interdit ; `deploy` sans sudo, avec sa propre clé ; le SSH n'est joignable qu'avec un jeton d'accès Cloudflare.
 - WordPress : `xmlrpc.php` fermé, mot de passe HTTP devant l'administration, `DISALLOW_FILE_MODS` (le code ne vient que du dépôt), mises à jour par les images.
 - Matomo : HTTPS forcé, adresses IP des visiteurs masquées.
+- SonarQube : mot de passe administrateur par défaut changé ; quality gate « Exo final » (sécurité A, fiabilité A, 100 % des hotspots revus, plus les conditions « Clean as You Code ») qui bloque le déploiement.
