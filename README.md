@@ -72,6 +72,25 @@ docker compose exec -u www-data matomo ./console config:set "General.force_ssl=1
 docker compose exec -u www-data matomo ./console config:set 'General.proxy_client_headers[]="HTTP_CF_CONNECTING_IP"'
 ```
 
+## Réinitialiser un serveur
+
+Toute la configuration se rejoue depuis un serveur Debian vierge (seul `root` avec une clé SSH), avec les scripts de `scripts/`, dans cet ordre, en root :
+
+| Ordre | Script | Rôle |
+|---|---|---|
+| 1 | `01-base.sh` | mise à jour, paquets, mises à jour de sécurité automatiques, Docker et Compose |
+| 2 | `02-admin.sh` | `admin` (sudo) et sa clé ; demande le mot de passe sudo |
+| 3 | `03-deploy.sh` | `deploy` (groupe docker, sans sudo) et sa propre clé |
+| 4 | `03a-reseau.sh` | coupe LLMNR et mDNS (port 5355) |
+| 5 | `03b-tunnel.sh < jeton` | connecteur Cloudflare Tunnel ; avant 04, car l'accès SSH passe ensuite par le tunnel |
+| 6 | `04-harden.sh` | UFW, Fail2ban, SSH sur 2847 (étape la plus risquée, en dernier) |
+| 7 | `05-verify.sh` | contrôles (en `admin`, avec sudo) |
+
+Puis, selon le serveur :
+
+- **Serveur 1** : mettre à jour le secret `SRV1_KNOWN_HOSTS` (nouvelle empreinte), créer `~/exo-final-wordpress/.env`, lancer la pipeline, puis en `deploy` : `bash 10-wordpress.sh <e-mail> < mot-de-passe-admin` (installation de WordPress et activation du thème par WP-CLI). Le contenu (articles) est perdu, le thème revient.
+- **Serveur 2** : copier `serveur2/` et `.env` dans `~/matomo`, `bash 10-matomo.sh`, terminer l'installation de Matomo dans le navigateur, puis relancer `bash 10-matomo.sh` (réglages HTTPS).
+
 ## Secrets
 
 Aucun secret dans ce dépôt.
