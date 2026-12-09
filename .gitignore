@@ -1,3 +1,4 @@
 # Secrets et données locales : jamais dans le dépôt
 .env
 *.key
+.scannerwork/

@@ -1,4 +1,5 @@
 # Pipeline unique : à chaque push sur main, déploie le thème sur srv1.
+#   0. Analyse SonarQube du thème : si le quality gate échoue, rien n'est déployé
 #   1. Envoi par SSH (clé dédiée) des fichiers du projet, jamais du .env
 #   2. Déploiement : docker compose up -d --build -V
 #   3. Vérification : le site répond, avec notre thème
@@ -25,6 +26,17 @@ jobs:
     steps:
       - name: Récupérer le dépôt
         uses: actions/checkout@v7
+
+      - name: 0. Analyse SonarQube (bloque le déploiement si le quality gate échoue)
+        env:
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          # Scanner officiel, en conteneur sur le runner ; paramètres dans sonar-project.properties.
+          # qualitygate.wait : l'étape attend le verdict de SonarQube et échoue s'il est négatif.
+          docker run --rm -e SONAR_HOST_URL -e SONAR_TOKEN -v "$PWD:/usr/src" \
+            sonarsource/sonar-scanner-cli:12 \
+            -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=300
 
       - name: Installer cloudflared (dépôt officiel Cloudflare)
         run: |

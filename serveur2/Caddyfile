@@ -2,3 +2,7 @@
 {$DOMAINE_MATOMO} {
 	reverse_proxy matomo:80
 }
+
+{$DOMAINE_SONAR} {
+	reverse_proxy sonarqube:9000
+}
